@@ -4,7 +4,8 @@
  
 **Auteures :** Asmae Ait Bilfakih et Asma Azizi
 **Contexte :** industrie marocaine, avec un cas d'usage en **cimenterie**
-**Statut :** 🚧 analyses terminées (classification, anomalies, survie, coût, SHAP, comparaison) ; rapport final à venir
+**Encadrant :** Hajar Mousannif
+**Statut :** ✅ terminé : analyses (classification, anomalies, survie, coût, SHAP, comparaison), rapport (`Rapport/Rapport_ML.pdf`) et dashboard Streamlit (`app/`)
  
 ---
  
@@ -68,6 +69,7 @@ Le **gain métier** est estimé en dirhams par heure de fonctionnement (voir §1
 - **Features :** vibrations (RMS, kurtosis, crest factor, FFT) et temporelles (moyennes et pentes glissantes, écart à la baseline du cycle)
 - **Étude de coût :** comparaison de politiques de maintenance en MAD par heure
 - **Interprétabilité :** SHAP
+- **Application :** dashboard de supervision Streamlit (`app/app.py`)
 ---
  
 ## 5. Organisation du travail
@@ -98,8 +100,8 @@ Le **gain métier** est estimé en dirhams par heure de fonctionnement (voir §1
 | Étude de coût (anomalies, survie) | `07_etude_cout` | ✅ terminé |
 | SHAP | `08_shap` | ✅ terminé |
 | Seuil de coût du classifieur | `09_seuil_cout_classifieur` | ✅ terminé |
-| Rapport final | `reports/` | ⏳ à faire |
-| Dashboard, tests | `app/`, `tests/` | ⏳ optionnel |
+| Rapport final | `Rapport/Rapport_ML.pdf` | ✅ terminé |
+| Dashboard de supervision | `app/app.py` | ✅ terminé |
  
 ### 📅 Planning indicatif
  
@@ -118,7 +120,13 @@ Le **gain métier** est estimé en dirhams par heure de fonctionnement (voir §1
 ```
 Maintenance-pr-dictive/
 ├── README.md
-├── requirements.txt
+├── requirements.txt    # dépendances du dashboard (voir §7)
+├── app/
+│   └── app.py          # dashboard Streamlit de supervision
+├── .streamlit/
+│   └── config.toml     # thème du dashboard
+├── Rapport/
+│   └── Rapport_ML.pdf  # rapport final
 ├── data/
 │   ├── ai4i2020.csv    # données AI4I
 │   ├── synthetic/      # données générées (non versionnées, voir §7)
@@ -137,26 +145,35 @@ Maintenance-pr-dictive/
 ├── src/
 │   ├── generate_data.py                    # données synthétiques
 │   └── features.py                         # features vibrations (FFT...) et temporelles
-├── models/             # modèles entraînés (classification)
+├── models/             # modèles entraînés (xgboost.pkl, random_forest.pkl, logreg.pkl), utilisés par le dashboard
 └── reports/
     ├── figures/        # graphiques
     └── tables/         # tableaux de résultats (CSV)
 ```
  
-*À venir : rapport final, `app/` (dashboard Streamlit, optionnel), `tests/` (optionnel).*
  
 ---
  
 ## 7. Installation et reproduction
- 
+
 ```bash
 git clone https://github.com/asmaeaitbilfakih/Maintenance-pr-dictive.git
 cd Maintenance-pr-dictive
 python -m venv venv
 source venv/bin/activate        # Windows : venv\Scripts\activate
-pip install -r requirements.txt
 ```
- 
+
+Il y a **deux usages**, avec des dépendances différentes :
+
+| Usage | Installation |
+|---|---|
+| **Dashboard** (`app/app.py`) | `pip install -r requirements.txt` puis `pip install xgboost` (le dashboard importe XGBoost) |
+| **Notebooks** (`notebooks/`) | `pip install -r requirements.txt` puis `pip install xgboost lifelines shap matplotlib jupyter` |
+
+`requirements.txt` ne contient que les bibliothèques du dashboard (`streamlit`, `plotly`, `pandas`, `numpy`, `scikit-learn`, `joblib`). Les notebooks ont besoin en plus de `xgboost`, `lifelines` (survie), `shap` (interprétabilité), `matplotlib` et `jupyter`.
+
+⚠️ **Version de scikit-learn :** les modèles de `models/` ont été entraînés avec scikit-learn 1.9.1 (Python 3.11). Avec une autre version, le chargement de la régression logistique peut échouer (attribut `multi_class`) ; le dashboard contient un correctif pour ce cas. Sinon, utiliser la même version ou réentraîner les modèles avec `03_classification.ipynb`.
+
 ### Régénérer les données synthétiques
  
 Les fichiers de `data/synthetic/` et les features ne sont **pas versionnés** (ils sont volumineux et se recréent à l'identique grâce à la graine `--seed 42`). Avant d'ouvrir les notebooks `02` à `09` (sauf `03` et `01`, qui utilisent AI4I) :
@@ -170,7 +187,26 @@ Options utiles de `generate_data.py` : `--n-machines`, `--horizon-h`, `--prevent
  
 Ensuite, exécuter les notebooks dans l'ordre. Ils détectent eux-mêmes la racine du projet : ils peuvent être lancés depuis `notebooks/`.
  
-Bibliothèques principales : `pandas`, `numpy`, `scikit-learn`, `xgboost`, `lifelines`, `shap`, `matplotlib`.
+Bibliothèques principales : `pandas`, `numpy`, `scikit-learn`, `xgboost`, `lifelines`, `shap`, `matplotlib`, `streamlit`, `plotly`.
+
+### Lancer le dashboard
+
+Depuis la racine du projet :
+
+```bash
+streamlit run app/app.py
+```
+
+Le dashboard lit `models/*.pkl`, `data/processed/scaler.pkl`, `data/ai4i2020.csv` et les résultats de `reports/` (tableaux et figures). Il comporte six pages :
+
+| Page | Contenu |
+|---|---|
+| Vue d'ensemble | indicateurs clés et résultats du projet |
+| Supervision du parc | état de plusieurs équipements et alertes |
+| Diagnostic d'un équipement | risque de panne d'une machine et facteurs explicatifs (modèles AI4I) |
+| Fiabilité et cycle de vie | fiabilité, probabilité de panne et âge de remplacement (survie) |
+| Analyse économique | gain annuel selon la politique de maintenance |
+| Modèles et explicabilité | classification, anomalies et SHAP |
  
 ---
  
@@ -237,7 +273,7 @@ C'est un **détecteur de dégradation**, pas un prédicteur de date de panne : l
  
 - ρ > 1 pour les trois types : le risque **augmente avec l'âge** (usure), donc la maintenance préventive est justifiée.
 - La charge raccourcit la vie : +10 % de charge ≈ +37 % de risque de panne (Cox).
-- ⚠️ T* repose sur l'hypothèse **coût d'une panne = 8 × coût d'une préventive**, valeur illustrative.
+- ⚠️ Les T* de ce tableau (`05_survie`) reposent sur l'hypothèse **coût d'une panne = 8 × coût d'une préventive** (coûts relatifs, valeur illustrative). L'étude de coût (`07`) utilise des coûts en MAD dont le rapport vaut ≈ 6 : ses âges de remplacement peuvent donc différer légèrement.
 - Le C-index (≈ 0,67) est modeste : type et charge ne suffisent pas ; les capteurs apportent l'information manquante.
 ### Étude de coût et comparaison des approches (données synthétiques, machines jamais vues)
  
@@ -277,7 +313,7 @@ Coût moyen de maintenance par heure de fonctionnement. Une alarme déclenche un
  
 - Remplacer les coûts illustratifs par des coûts réels de cimenterie
 - Tester sur des données réelles d'un partenaire industriel
-- Dashboard Streamlit, déploiement d'une API de scoring de risque
+- Déploiement d'une API de scoring de risque (le dashboard Streamlit existe déjà dans `app/`)
 - Alertes automatiques et planification des interventions
 - En production, stocker les mesures dans une base de séries temporelles (TimescaleDB, InfluxDB)
 ---
